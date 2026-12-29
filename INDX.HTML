@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ARSH BATTLE ARENA</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111d;color:#fff;font-family:system-ui,Arial;touch-action:none}
+#game{display:block;width:100vw;height:100vh;background:#081522}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:#07111dcc;border:1px solid #42d9ff88;border-radius:12px;padding:7px 11px;box-shadow:0 0 18px #00bfff22}
+#top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-weight:800;text-shadow:0 2px 5px #000}
+#brand{color:#55e5ff;letter-spacing:1.5px;font-size:clamp(12px,2.2vw,20px)}
+#stats{font-size:clamp(11px,1.8vw,16px);text-align:right}
+#hint{position:absolute;top:58px;left:50%;transform:translateX(-50%);font-size:clamp(10px,1.5vw,13px);white-space:nowrap;color:#c5e9f5}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:25px;color:#9ff5ff;text-shadow:0 0 9px #00d9ff}
+#controls{position:absolute;inset:0}
+#joyArea{position:absolute;left:18px;bottom:18px;width:132px;height:132px;border:2px solid #8deaff88;border-radius:50%;background:#09283b88;pointer-events:auto}
+#stick{position:absolute;left:40px;top:40px;width:48px;height:48px;border-radius:50%;background:#7beaffaa;border:2px solid #d8fbff;box-shadow:0 0 15px #00cfff}
+.action{position:absolute;pointer-events:auto;border:2px solid #9beeff;background:#09283bcc;color:white;border-radius:50%;font-weight:900;box-shadow:0 0 18px #00bfff44;display:grid;place-items:center;user-select:none}
+#fire{right:22px;bottom:30px;width:82px;height:82px;background:#0a6b8dcc;border-color:#a8f6ff;font-size:14px}
+#jump{right:116px;bottom:38px;width:58px;height:58px;font-size:11px}
+#restart{position:absolute;right:12px;top:62px;pointer-events:auto;border:1px solid #67eaff;background:#08293bd9;color:white;padding:7px 12px;border-radius:9px;font-weight:700}
+#overlay{position:fixed;inset:0;background:#020913dd;display:flex;align-items:center;justify-content:center;text-align:center;padding:22px}
+#card{max-width:480px;background:linear-gradient(145deg,#10283b,#07111e);border:1px solid #4ce5ff88;border-radius:18px;padding:24px;box-shadow:0 0 35px #00cfff22}
+h1{margin:0 0 8px;color:#6cecff;letter-spacing:2px;font-size:clamp(24px,5vw,38px)}
+button{font:inherit;cursor:pointer}
+#start{background:#20c8ee;color:#03111b;border:0;border-radius:12px;padding:12px 24px;font-weight:950;margin-top:14px}
+small{color:#b8d4df;line-height:1.5}
+@media(orientation:portrait){#rotateMsg{display:block}}
+#rotateMsg{display:none;position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:5;background:#03111ddd;border:1px solid #5deaff;padding:6px 10px;border-radius:8px;font-size:12px}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="rotateMsg">For the best view, rotate your phone sideways ↻</div>
+<div id="hud">
+ <div id="top"><div class="panel"><div id="brand">ARSH BATTLE ARENA</div><div style="font-size:10px;color:#a9d7e5">SCI-FI SURVIVAL</div></div><div class="panel" id="stats">CORE 100%<br>DRONES 0</div></div>
+ <div id="hint">Drag the right side to look around · Move with joystick</div><div id="cross">+</div>
+ <div id="controls"><div id="joyArea"><div id="stick"></div></div><button class="action" id="jump">JUMP</button><button class="action" id="fire">BLAST</button><button id="restart">RESTART</button></div>
+</div>
+<div id="overlay"><div id="card"><h1>ARSH BATTLE ARENA</h1><p>Arcade sci-fi survival</p><small>Explore the arena, dodge the training drones and hit them with harmless energy pulses. Rotate your phone sideways for the full-screen experience.</small><br><button id="start">START GAME</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,player={x:0,z:0,y:0,hp:100},yaw=0,pitch=0,score=0,shots=[],bots=[],keys={},joy={x:0,y:0},running=false,last=0,fireCooldown=0;
+function resize(){W=canvas.width=innerWidth*devicePixelRatio;H=canvas.height=innerHeight*devicePixelRatio;canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px';ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);W=innerWidth;H=innerHeight}
+addEventListener('resize',resize);resize();
+function spawn(){bots.push({x:(Math.random()-.5)*24,z:18+Math.random()*22,hp:2,phase:Math.random()*6.28})}
+for(let i=0;i<7;i++)spawn();
+function project(x,y,z){let dx=x-player.x,dz=z-player.z, c=Math.cos(yaw),s=Math.sin(yaw),rx=dx*c-dz*s,rz=dx*s+dz*c;if(rz<.4)return null;let f=H*.85/(rz+1);return {x:W/2+rx*f,y:H*.52-(y-player.y)*f,f}}
+function draw(){
+ ctx.fillStyle='#091a2a';ctx.fillRect(0,0,W,H);
+ let g=ctx.createLinearGradient(0,0,0,H*.65);g.addColorStop(0,'#071322');g.addColorStop(1,'#16405a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H*.58);
+ // distant skyline
+ for(let i=0;i<22;i++){let x=(i*173-yaw*80)%(W+180)-70,h=35+(i*47%100);ctx.fillStyle=i%2?'#102d40':'#0b2335';ctx.fillRect(x,H*.48-h,50,h)}
+ ctx.fillStyle='#1b3a48';ctx.fillRect(0,H*.58,W,H*.42);
+ // floor grid
+ ctx.strokeStyle='#42c8e055';ctx.lineWidth=1;
+ for(let z=2;z<55;z+=2){let a=project(-40,0,z),b=project(40,0,z);if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+ for(let x=-40;x<=40;x+=2){let a=project(x,0,2),b=project(x,0,55);if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+ // central player suit silhouette
+ ctx.save();ctx.translate(W/2,H*.75);ctx.fillStyle='#0a1724';ctx.beginPath();ctx.ellipse(0,48,34,18,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#263e50';ctx.fillRect(-19,-40,38,70);ctx.fillStyle='#3b6578';ctx.beginPath();ctx.arc(0,-52,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#69eaff';ctx.fillRect(-10,-56,20,5);ctx.fillStyle='#152a3b';ctx.fillRect(15,-30,12,38);ctx.restore();
+ // bots far to near
+ bots.sort((a,b)=>b.z-a.z);
+ for(const b of bots){let p=project(b.x,1.1+Math.sin(b.phase)*.12,b.z);if(!p)continue;let r=Math.max(5,Math.min(42,p.f*.42));ctx.save();ctx.translate(p.x,p.y);ctx.shadowBlur=18;ctx.shadowColor='#ff5a78';ctx.fillStyle='#8d334f';ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#17283a';ctx.fillRect(-r*.72,-r*.2,r*1.44,r*.9);ctx.fillStyle='#ffb4c1';ctx.fillRect(-r*.48,-r*.08,r*.96,r*.12);ctx.fillStyle='#ff476d';ctx.fillRect(-r*.25,-r*.5,r*.5,r*.16);ctx.fillStyle='#06101b';ctx.fillRect(-r*.65,-r*1.35,r*1.3,4);ctx.fillStyle='#5affcf';ctx.fillRect(-r*.65,-r*1.35,r*1.3*(b.hp/2),4);ctx.restore()}
+ // energy pulses
+ for(let s of shots){let p=project(s.x,s.y,s.z);if(p){ctx.fillStyle='#8df7ff';ctx.shadowBlur=18;ctx.shadowColor='#00dfff';ctx.beginPath();ctx.arc(p.x,p.y,Math.max(2,8/(s.z-player.z)*8),0,Math.PI*2);ctx.fill();ctx.shadowBlur=0}}
+}
+function update(dt){if(!running)return;let speed=dt*.009;player.x+=joy.x*speed*7*Math.cos(yaw)-joy.y*speed*7*Math.sin(yaw);player.z+=-joy.y*speed*7*Math.cos(yaw)-joy.x*speed*7*Math.sin(yaw);player.x=Math.max(-18,Math.min(18,player.x));player.z=Math.max(-10,Math.min(18,player.z));
+ for(let b of bots){b.phase+=dt*.003;b.x+=Math.sin(b.phase)*dt*.0008;b.z-=dt*.0015;if(b.z<2){b.z=20+Math.random()*18;player.hp=Math.max(0,player.hp-5)}}
+ for(let s of shots){s.z+=dt*.035;s.life-=dt;for(let b of bots){if(Math.abs(s.x-b.x)<1.2&&Math.abs(s.z-b.z)<1.8){b.hp--;s.life=0;if(b.hp<=0){score++;b.dead=true}}}}
+ shots=shots.filter(s=>s.life>0);bots=bots.filter(b=>!b.dead);while(bots.length<7)spawn();
+ document.getElementById('stats').innerHTML='CORE '+player.hp+'%<br>DRONES '+score;
+ if(player.hp<=0){running=false;document.querySelector('#card h1').textContent='ARENA COMPLETE';document.querySelector('#card p').textContent='Drones cleared: '+score;document.getElementById('start').textContent='PLAY AGAIN';document.getElementById('overlay').style.display='flex'}
+}
+function loop(t){let dt=Math.min(40,t-last||16);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function blast(){if(!running||fireCooldown>0)return;fireCooldown=220;shots.push({x:player.x,z:player.z+2,y:1.1,life:900})}
+setInterval(()=>fireCooldown=Math.max(0,fireCooldown-40),40);
+const joyArea=document.getElementById('joyArea'),stick=document.getElementById('stick');let joyOn=false;
+function setJoy(e){let r=joyArea.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),m=Math.min(42,len);joy.x=len?dx/len*m/42:0;joy.y=len?dy/len*m/42:0;stick.style.transform=`translate(${joy.x*42}px,${joy.y*42}px)`}
+joyArea.addEventListener('pointerdown',e=>{joyOn=true;joyArea.setPointerCapture(e.pointerId);setJoy(e)});joyArea.addEventListener('pointermove',e=>{if(joyOn)setJoy(e)});function endJoy(){joyOn=false;joy.x=joy.y=0;stick.style.transform=''}joyArea.addEventListener('pointerup',endJoy);joyArea.addEventListener('pointercancel',endJoy);
+let lookOn=false,lastX=0;canvas.addEventListener('pointerdown',e=>{if(e.clientX>innerWidth*.38){lookOn=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId)}});canvas.addEventListener('pointermove',e=>{if(lookOn){yaw+=(e.clientX-lastX)*.008;lastX=e.clientX}});canvas.addEventListener('pointerup',()=>lookOn=false);canvas.addEventListener('pointercancel',()=>lookOn=false);
+document.getElementById('fire').addEventListener('pointerdown',e=>{e.preventDefault();blast()});
+document.getElementById('jump').addEventListener('pointerdown',e=>{e.preventDefault();if(running){player.y=.8;setTimeout(()=>player.y=0,280)}});
+function reset(){player={x:0,z:0,y:0,hp:100};yaw=0;score=0;shots=[];bots=[];for(let i=0;i<7;i++)spawn();running=true;document.getElementById('overlay').style.display='none'}
+document.getElementById('start').onclick=()=>{if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{});reset()};
+document.getElementById('restart').onclick=reset;
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')yaw-=.12;if(e.key==='ArrowRight'||e.key==='d')yaw+=.12;if(e.key===' ')blast();if(e.key==='w'||e.key==='ArrowUp')joy.y=-1;if(e.key==='s'||e.key==='ArrowDown')joy.y=1});
+addEventListener('keyup',e=>{if(['w','s','ArrowUp','ArrowDown'].includes(e.key))joy.y=0});
+</script>
+</body></html>
